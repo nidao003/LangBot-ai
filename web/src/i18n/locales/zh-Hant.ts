@@ -217,6 +217,8 @@ const zhHant = {
       customDesc: '使用自有 E2B / CubeSandbox 位址與金鑰，不消耗平台積分。',
       platformSummary:
         '預設規格：{{cpus}} 核 / {{gib}} GiB · 費率：{{perSec}} 積分/秒（{{perHour}} 積分/小時）',
+      openSandboxPolicy:
+        '同一沙箱累計執行至少按 {{minSeconds}} 秒計費，暫停免費，恢復後只補差額 · 最低啟動餘額 {{minBalance}} 積分',
       platformPolicy:
         '首次啟動最低計費 {{minSeconds}} 秒（續計按實際秒數） · 最低啟動餘額 {{minBalance}} 積分',
       billingRulesLink: '檢視沙箱計費規則',
@@ -1318,6 +1320,7 @@ const zhHant = {
     },
   },
   common: {
+    advancedSettings: '進階設定',
     refresh: '重新整理',
     clickToCopy: '點擊複製',
     finish: '完成',
@@ -5570,7 +5573,7 @@ const zhHant = {
       share: '分享到範本市集',
       useTitle: '使用工作流程範本',
       useHint:
-        '將在目前工作區建立一個未啟用的工作流程，模型會自動選好，檢查後啟用即可。',
+        '將在目前工作區建立一個工作流程，模型會自動選好，檢查後綁定到機器人即可。',
       createFromTemplate: '建立工作流程',
       created: '已建立工作流程「{{name}}」',
       notFound: '範本不存在或已下架',

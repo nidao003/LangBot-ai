@@ -234,6 +234,8 @@ const ptBR = {
         'Use seu próprio endpoint e chave do E2B / CubeSandbox; nenhum crédito é cobrado.',
       platformSummary:
         'Especificação padrão: {{cpus}} vCPU / {{gib}} GiB · Tarifa: {{perSec}} créditos/s ({{perHour}} créditos/h)',
+      openSandboxPolicy:
+        'Mínimo de {{minSeconds}} s por sandbox no total. Pausas são gratuitas e ao retomar só se cobra a diferença. Saldo mínimo de {{minBalance}} créditos.',
       platformPolicy:
         'Cobrança mínima: {{minSeconds}}s na janela inicial · Saldo mínimo: {{minBalance}} créditos',
       billingRulesLink: 'Ver regras de cobrança do sandbox',
@@ -1442,6 +1444,7 @@ const ptBR = {
     },
   },
   common: {
+    advancedSettings: 'Configurações avançadas',
     refresh: 'Atualizar',
     clickToCopy: 'Clique para copiar',
     finish: 'Concluir',
@@ -6025,7 +6028,7 @@ const ptBR = {
       share: 'Compartilhar na loja de templates',
       useTitle: 'Usar um template de fluxo de trabalho',
       useHint:
-        'Cria um fluxo de trabalho desativado neste espaço de trabalho com os modelos escolhidos para você. Revise e depois ative.',
+        'Cria um fluxo de trabalho neste espaço de trabalho com os modelos escolhidos para você. Revise e depois vincule a um bot.',
       createFromTemplate: 'Criar fluxo de trabalho',
       created: 'Fluxo de trabalho “{{name}}” criado',
       notFound: 'Este template não existe ou foi removido',

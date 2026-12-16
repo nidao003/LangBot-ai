@@ -233,6 +233,8 @@ const enUS = {
         'Use your own E2B / CubeSandbox endpoint and key; no credits billed.',
       platformSummary:
         'Default spec: {{cpus}} vCPU / {{gib}} GiB · Rate: {{perSec}} credits/s ({{perHour}} credits/hr)',
+      openSandboxPolicy:
+        'Minimum {{minSeconds}}s per sandbox across all runs. Pauses are free. Resuming only charges the difference. Minimum balance {{minBalance}} credits.',
       platformPolicy:
         'Minimum charge: {{minSeconds}}s on initial window · Minimum balance: {{minBalance}} credits',
       billingRulesLink: 'View sandbox billing rules',
@@ -1407,6 +1409,7 @@ const enUS = {
     },
   },
   common: {
+    advancedSettings: 'Advanced Settings',
     refresh: 'Refresh',
     clickToCopy: 'Click to copy',
     finish: 'Finish',
@@ -5914,7 +5917,7 @@ const enUS = {
       share: 'Share to template market',
       useTitle: 'Use a workflow template',
       useHint:
-        'Creates a disabled workflow in this Workspace with models picked for you. Review it, then enable it.',
+        'Creates a workflow in this Workspace with models picked for you. Review it, then bind it to a bot.',
       createFromTemplate: 'Create workflow',
       created: 'Workflow “{{name}}” created',
       notFound: 'This template does not exist or was removed',

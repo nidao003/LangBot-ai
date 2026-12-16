@@ -233,6 +233,8 @@ const esES = {
         'Usa tu propio endpoint y clave E2B; sin consumo de créditos.',
       platformSummary:
         'Especificación base: {{cpus}} vCPU / {{gib}} GiB · Tarifa: {{perSec}} créditos/s ({{perHour}} créditos/h)',
+      openSandboxPolicy:
+        'Mínimo de {{minSeconds}} s por sandbox en total. Las pausas son gratuitas y al reanudar solo se cobra la diferencia. Saldo mínimo de {{minBalance}} créditos.',
       platformPolicy:
         'Mínimo inicial: {{minSeconds}}s · Saldo mínimo: {{minBalance}} créditos',
       billingRulesLink: 'Ver reglas de facturación del sandbox',
@@ -1431,6 +1433,7 @@ const esES = {
     },
   },
   common: {
+    advancedSettings: 'Configuración avanzada',
     refresh: 'Actualizar',
     clickToCopy: 'Clic para copiar',
     finish: 'Finalizar',
@@ -6022,7 +6025,7 @@ const esES = {
       share: 'Compartir en el mercado de plantillas',
       useTitle: 'Usar una plantilla de flujo',
       useHint:
-        'Crea un flujo desactivado en este espacio de trabajo con los modelos ya elegidos. Revísalo y actívalo.',
+        'Crea un flujo en este espacio de trabajo con los modelos ya elegidos. Revísalo y vincúlalo a un bot.',
       createFromTemplate: 'Crear flujo',
       created: 'Flujo «{{name}}» creado',
       notFound: 'La plantilla no existe o fue retirada',

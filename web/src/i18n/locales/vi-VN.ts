@@ -226,6 +226,8 @@ const viVN = {
       customDesc: 'Dùng endpoint và key E2B riêng; không tiêu tốn credit.',
       platformSummary:
         'Cấu hình mặc định: {{cpus}} vCPU / {{gib}} GiB · Giá: {{perSec}} credit/giây ({{perHour}} credit/giờ)',
+      openSandboxPolicy:
+        'Tính tối thiểu {{minSeconds}} giây trên tổng thời gian chạy của mỗi sandbox. Tạm dừng miễn phí, khi tiếp tục chỉ tính phần chênh lệch. Số dư tối thiểu {{minBalance}} tín dụng.',
       platformPolicy:
         'Tối thiểu lần đầu: {{minSeconds}} giây · Số dư tối thiểu: {{minBalance}} credit',
       billingRulesLink: 'Xem quy tắc tính phí sandbox',
@@ -1403,6 +1405,7 @@ const viVN = {
     },
   },
   common: {
+    advancedSettings: 'Cài đặt nâng cao',
     refresh: 'Làm mới',
     clickToCopy: 'Nhấp để sao chép',
     finish: 'Hoàn tất',
@@ -5892,7 +5895,7 @@ const viVN = {
       share: 'Chia sẻ lên chợ mẫu',
       useTitle: 'Dùng mẫu quy trình',
       useHint:
-        'Tạo một quy trình đang tắt trong không gian làm việc này, mô hình đã được chọn sẵn. Kiểm tra rồi bật lên.',
+        'Tạo một quy trình trong không gian làm việc này, mô hình đã được chọn sẵn. Kiểm tra rồi gắn vào bot.',
       createFromTemplate: 'Tạo quy trình',
       created: 'Đã tạo quy trình “{{name}}”',
       notFound: 'Mẫu không tồn tại hoặc đã bị gỡ',

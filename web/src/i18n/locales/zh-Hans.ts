@@ -218,6 +218,8 @@ const zhHans = {
       customDesc: '使用自有 E2B / CubeSandbox 地址与密钥，不消耗平台积分。',
       platformSummary:
         '默认规格：{{cpus}} 核 / {{gib}} GiB · 费率：{{perSec}} 积分/秒（{{perHour}} 积分/小时）',
+      openSandboxPolicy:
+        '同一沙箱累计运行至少按 {{minSeconds}} 秒计费，暂停免费，恢复后只补差额 · 最低启动余额 {{minBalance}} 积分',
       platformPolicy:
         '首次启动最低计费 {{minSeconds}} 秒（续计按实际秒数） · 最低启动余额 {{minBalance}} 积分',
       billingRulesLink: '查看沙箱计费规则',
@@ -1321,6 +1323,7 @@ const zhHans = {
     },
   },
   common: {
+    advancedSettings: '高级设置',
     refresh: '刷新',
     clickToCopy: '点击复制',
     finish: '完成',
@@ -5573,7 +5576,7 @@ const zhHans = {
       share: '分享到模板市场',
       useTitle: '使用工作流模板',
       useHint:
-        '将在当前工作区创建一个未启用的工作流，模型会自动选好，检查后启用即可。',
+        '将在当前工作区创建一个工作流，模型会自动选好，检查后绑定到机器人即可。',
       createFromTemplate: '创建工作流',
       created: '已创建工作流「{{name}}」',
       notFound: '模板不存在或已下架',

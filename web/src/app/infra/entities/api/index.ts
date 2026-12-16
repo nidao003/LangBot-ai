@@ -755,6 +755,7 @@ export interface KnowledgeBase {
   knowledge_engine_plugin_id?: string;
   creation_settings?: Record<string, unknown>;
   retrieval_settings?: Record<string, unknown>;
+  retrieval_mode?: 'legacy' | 'full_text' | 'vector';
   initialized?: boolean;
   defer_initialization?: boolean;
   initialize_engine?: boolean;
@@ -1348,7 +1349,6 @@ export interface Workflow {
   name: string;
   description?: string | null;
   emoji?: string | null;
-  is_enabled?: boolean;
   timezone?: string;
   triggers?: WorkflowTrigger[];
   graph: WorkflowGraph;
@@ -1361,7 +1361,6 @@ export interface WorkflowSummary {
   name: string;
   description?: string | null;
   emoji?: string | null;
-  is_enabled?: boolean;
   /** Event patterns a bot route can send to this workflow. */
   event_patterns?: string[];
   step_count?: number;
@@ -1525,7 +1524,6 @@ export interface CreateWorkflowRequest {
   name: string;
   description?: string;
   emoji?: string;
-  is_enabled?: boolean;
   timezone?: string;
   graph?: WorkflowGraph;
 }
@@ -1534,7 +1532,6 @@ export interface UpdateWorkflowRequest {
   name?: string;
   description?: string;
   emoji?: string;
-  is_enabled?: boolean;
   graph?: WorkflowGraph;
   triggers?: WorkflowTrigger[];
   timezone?: string;
