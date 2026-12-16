@@ -92,6 +92,26 @@ def status(box, **changes):
     box.get_status.return_value = {**box.get_status.return_value, **changes}
 
 
+async def test_managed_files_report_file_ttl_and_reset_only_trusted_context(box):
+    box.managed_admission_required = True
+    box.assistant_public_network = False
+    usage = {'size_bytes': 4096, 'quota_bytes': 4096 * 1024**2, 'workspace_disk_limit_bytes': 40960 * 1024**2}
+    box.client.managed_assistant_files = AsyncMock(return_value=usage)
+    status(
+        box,
+        backend={'name': 'opensandbox', 'available': True},
+        managed_workspace_ttl_sec=3600,
+        opensandbox_pause_ttl_sec=120,
+    )
+    sandbox = AssistantSandbox(box)
+    current = context()
+    result = await sandbox.reset(current)
+    assert result['retention_sec'] == 3600
+    assert all(result[key] == value for key, value in usage.items())
+    box.client.managed_assistant_files.assert_any_await(current, reset=True)
+    box.client.delete_session.assert_not_awaited()
+
+
 @pytest.mark.parametrize(
     'change,state',
     [
@@ -155,6 +175,34 @@ async def test_commands_run_in_the_one_kept_sandbox_with_a_plain_environment(box
     assert query._box_binding.spec['env']['HOME'] == '/workspace/.home'
     assert query._box_binding.spec['durable_workspace'] == 'assistant'
     assert query._execution_context.workspace_uuid == 'workspace-a'
+
+
+async def test_managed_public_network_uses_only_the_assistant_session(box):
+    box.managed_admission_required = True
+    box.assistant_public_network = True
+    box.assistant_session_name = AsyncMock(return_value='global')
+    box.resolve_workspace_selection.return_value = {'backend': 'opensandbox', 'e2b': {}, 'limits': {}}
+    item = {**SESSION, 'session_id': 'assistant', 'backend_name': 'opensandbox', 'durable_workspace': None}
+    status(box, backend={'name': 'opensandbox', 'available': True})
+    box.create_session.return_value = item
+    box.client.get_sessions.return_value = [item, {**item, 'session_id': 'global', 'network': 'off'}]
+    sandbox = AssistantSandbox(box)
+    await sandbox.call(context(), 'exec', {'command': 'pwd'})
+    assert box.create_session.await_args.args[1] == {
+        'session_id': 'assistant',
+        'preserve_existing': True,
+        'network': 'on',
+    }
+    with pytest.raises(BoxValidationError, match='Box not found'):
+        await RunnerBoxService(box).bind(context(), SimpleNamespace(), 'agent-run', 'assistant')
+    await sandbox.update(context(), network=False)
+    assert box.client.delete_session.await_args.args == ('assistant',)
+    payload, _ = await sandbox._payload(context())
+    assert payload == {'session_id': 'assistant', 'preserve_existing': True, 'network': 'off'}
+    assert not (await sandbox.state(context()))['effective_network']
+    assert 'retention_sec' not in await sandbox.state(context())
+    status(box, backend={'name': 'opensandbox', 'available': True}, opensandbox_pause_ttl_sec=600)
+    assert (await sandbox.state(context()))['retention_sec'] == 600
 
 
 @pytest.mark.parametrize(('caps', 'quota'), [({}, 2048), ({'workspace_quota_mb': 512}, 512)])

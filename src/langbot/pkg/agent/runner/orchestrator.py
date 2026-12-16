@@ -265,6 +265,9 @@ class AgentRunOrchestrator:
             else None
         )
         object.__setattr__(execution_query, '_output_publication', publication)
+        object.__setattr__(execution_query, '_sandbox_scope', adapter_context.get('_sandbox_scope'))
+        # A live message can reuse its Query. Each Runner still needs its own acquisition.
+        object.__setattr__(execution_query, '_scheduled_box_receipt', None)
         object.__setattr__(execution_query, '_sandbox_backend', adapter_context.get('_sandbox_backend'))
         object.__setattr__(execution_query, '_sandbox_e2b_config', adapter_context.get('_sandbox_e2b_config', {}))
         object.__setattr__(execution_query, '_sandbox_limits', adapter_context.get('_sandbox_limits', {}))
@@ -316,6 +319,15 @@ class AgentRunOrchestrator:
             descriptor=descriptor,
             resources=resources,
         )
+        # A targetless schedule owns a stable conversation even without a chat launcher.
+        # Preserve custom Runner templates and leave bot-bound conversations unchanged.
+        scheduled = adapter_context.get('_isolated_schedule')
+        if (
+            scheduled is not None
+            and event.conversation_id == f'schedule_{scheduled.task_uuid}'
+            and context.get('conversation')
+        ):
+            context['conversation']['session_id'] = event.conversation_id
         if session_controls.declaration(descriptor, binding.runner_config):
             context['runtime']['metadata']['managed_session'] = True
             context['context']['available_apis']['steering_pull'] = False
@@ -325,6 +337,19 @@ class AgentRunOrchestrator:
         query_variables = execution_query.variables or {}
         if binding.processor_type == 'pipeline' and '_knowledge_base_uuids' in query_variables:
             selected_kbs = query_variables['_knowledge_base_uuids']
+            # Suppress only the automatic lookup. Keep the original scope for
+            # list/query/read and fall back if the runner lost the tool grant.
+            if (
+                query_variables.get('_host_query_knowledge_available') is True
+                and query_variables.get('_skip_automatic_knowledge_retrieval') is True
+                and any(
+                    tool['tool_name'] == 'query_knowledge'
+                    and tool.get('source_id') == 'langbot-team/AgenticRAG'
+                    and 'call' in tool['operations']
+                    for tool in resources.get('tools', [])
+                )
+            ):
+                selected_kbs = []
             context['config'] = project_automatic_knowledge_bases(
                 descriptor,
                 binding.runner_config,
@@ -504,7 +529,7 @@ class AgentRunOrchestrator:
             )
             if turn:
                 object.__setattr__(execution_query, '_managed_box_turn', turn)
-            if box_allowed:
+            if box_allowed and execution_query._sandbox_scope is None:
                 agent_turn = AgentWorkspaceTurn.for_run(
                     self.ap,
                     execution_query,
@@ -537,6 +562,7 @@ class AgentRunOrchestrator:
                 state_context=state_context,
                 execution_query=execution_query,
                 platform_context=freeze_platform_context(event),
+                editable_knowledge_base_uuids=binding.resource_policy.editable_knowledge_base_uuids,
                 reply_streams=reply_streams,
                 binding_id=binding.binding_id,
                 processor_type=binding.processor_type,

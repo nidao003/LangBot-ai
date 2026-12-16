@@ -170,6 +170,11 @@ const viVN = {
       docker: 'Cô lập container cục bộ',
       e2b: 'Sandbox đám mây từ xa',
       nsjail: 'Cô lập nhân nhẹ',
+      opensandbox: 'Sandbox container từ xa',
+      platform:
+        'Do LangBot lưu trữ, tính phí theo giây từ tín dụng của không gian làm việc',
+      e2bWorkspace:
+        'Dùng tài khoản E2B của riêng bạn; không tiêu tốn tín dụng nền tảng',
     },
     limitGroups: {
       perSandbox: 'Tài nguyên mỗi sandbox',
@@ -204,11 +209,6 @@ const viVN = {
     limitsHelp: 'Để trống để kế thừa mặc định. Chỉ áp dụng cho tác vụ mới.',
     inherit: 'Kế thừa mặc định',
     limitMax: 'Tối đa: {{value}}',
-    limitUnsupported: 'Môi trường hoặc chính sách không hỗ trợ',
-    e2bLimitUnsupported:
-      'Do mẫu hoặc dịch vụ E2B quản lý; không hỗ trợ cấu hình này',
-    nsjailCgroupUnsupported:
-      'Máy chủ này chưa bật giới hạn cgroup cho nsjail; sẽ tự động hỗ trợ khi bật cgroup v2 (hoặc cấu hình box.nsjail.cgroup_v1_parent)',
     invalidLimits: 'Nhập giá trị trong phạm vi hiển thị',
 
     confirm: 'Xác nhận và lưu',
@@ -216,14 +216,9 @@ const viVN = {
     current: 'Đang dùng: {{backend}}',
     unsaved: 'Chưa lưu',
     configureE2b: 'Cấu hình E2B',
+    configureE2bWorkspace: 'Tài khoản E2B của bạn',
+    billingTitle: 'Thanh toán',
     e2bModes: {
-      platformCheckHint:
-        'Chỉ kiểm tra kết nối, không tạo sandbox hay trừ credit.',
-      title: 'Nguồn thông tin E2B',
-      platformTitle: 'Sandbox chính thức của LangBot',
-      platformDesc: 'CubeSandbox do nền tảng quản lý, tính credit theo giây.',
-      customTitle: 'E2B tự cấu hình (BYO)',
-      customDesc: 'Dùng endpoint và key E2B riêng; không tiêu tốn credit.',
       platformSummary:
         'Cấu hình mặc định: {{cpus}} vCPU / {{gib}} GiB · Giá: {{perSec}} credit/giây ({{perHour}} credit/giờ)',
       openSandboxPolicy:
@@ -581,9 +576,19 @@ const viVN = {
       about:
         'Nơi trợ lý chạy mã, xử lý tệp và tạo plugin. Mỗi không gian làm việc có một sandbox; tệp và gói được giữ lại, thành viên thấy tệp của nhau.',
       aboutEphemeral:
-        'Trên Cloud, sandbox của trợ lý là tạm thời: sẽ bị xóa sau khoảng 5 phút không dùng, tệp và gói đã cài không được giữ lại. Hãy nhờ trợ lý xuất ra tệp những gì bạn muốn giữ.',
+        'Trên Cloud, sandbox của trợ lý là tạm thời: sẽ bị xóa sau khoảng {{minutes}} phút không dùng, tệp và gói đã cài không được giữ lại. Hãy nhờ trợ lý xuất ra tệp những gì bạn muốn giữ.',
+      aboutPersistent:
+        'Trên Cloud, tệp trong /workspace được giữ {{duration}} sau lần dùng cuối rồi tự động xóa. Mỗi sandbox chứa tối đa 4 GB. Các gói cài ngoài /workspace sẽ được đặt lại mỗi lần.',
+      workspaceDisk:
+        'Dung lượng tệp của không gian làm việc: đã đặt trước {{used}} / {{limit}}',
+      durationMinutes: '{{count}} phút',
+      durationHours: '{{count}} giờ',
       enabled: 'Bật',
       network: 'Truy cập mạng',
+      networkUnavailable:
+        'Sandbox này chưa hỗ trợ truy cập mạng và vẫn ở chế độ ngoại tuyến.',
+      networkIsolated:
+        'Khi bật truy cập mạng, trợ lý dùng sandbox riêng. Trợ lý truy cập được internet công cộng nhưng không truy cập được mạng riêng, và không dùng chung tệp với Agent.',
       usage: 'Dung lượng đã dùng',
       check: 'Kiểm tra lại',
       reset: 'Xóa sạch sandbox',
@@ -1172,6 +1177,9 @@ const viVN = {
       'Việc cần làm vào thời điểm đó. Nội dung được đưa ra như một chỉ dẫn, không phải tin nhắn của người dùng.',
     instructionPlaceholder:
       'vd. Chào mọi người và liệt kê các cuộc họp hôm nay.',
+    sandboxGroup: 'Nhóm sandbox dùng chung (tùy chọn)',
+    sandboxGroupHint:
+      'Dùng cùng tên nhóm cho các lịch của bạn trong không gian làm việc này để chia sẻ tệp tạm và tiến trình. Để trống để dùng cài đặt mặc định.',
     backgroundHint:
       'Không đăng gì lên chat; kết quả được giữ trong Các lần chạy.',
     allowSkip: 'Cho phép im lặng',
@@ -1258,6 +1266,8 @@ const viVN = {
     errors: {
       name: 'Hãy đặt tên cho tác vụ theo lịch.',
       weekdays: 'Hãy chọn ít nhất một ngày.',
+      sandboxGroup:
+        'Tên nhóm dài từ 1 đến 128 ký tự, chỉ dùng chữ cái A–Z, a–z, chữ số và . _ : -',
       runAt: 'Hãy chọn một thời điểm trong tương lai.',
       cron: 'Hãy nhập biểu thức cron.',
       interval: 'Lặp lại tối đa một lần mỗi phút.',
@@ -1342,6 +1352,7 @@ const viVN = {
       task_not_active:
         'Tác vụ theo lịch đã bị tạm dừng hoặc lưu trữ trước khi thử lại.',
       invalid_action_spec: 'Cài đặt của tác vụ theo lịch chưa đầy đủ.',
+      sandbox_scope_denied: 'Lịch này không có quyền dùng sandbox chung.',
       workflow_delivery_failed: 'Quy trình làm việc không thể phản hồi.',
     },
     confirm: {
@@ -3123,6 +3134,11 @@ const viVN = {
     concurrencyHint:
       'Đặt số tác vụ tối đa mà tác nhân này có thể xử lý cùng lúc (1–64). Khi đạt giới hạn, tác vụ mới sẽ chờ trong hàng đợi. Đặt 0 để không giới hạn.',
     concurrencyQueued: 'Đang chờ trong hàng đợi',
+    knowledgeEdits: 'Quyền truy cập tài liệu',
+    knowledgeReadOnly: 'Chỉ đọc',
+    knowledgeEditable: 'Có thể sửa',
+    knowledgeEditsHint:
+      'Các cơ sở kiến thức mới liên kết mặc định là “Có thể sửa”. Bất kỳ ai nhắn tin cho Agent này đều có thể khiến nội dung thay đổi và được đăng ngay mà không cần phê duyệt. Nếu không tin cậy cuộc trò chuyện, hãy chọn “Chỉ đọc” trước khi lưu.',
     bindableEventsDescription:
       'Giới hạn những tuyến sự kiện bot có thể chọn Agent này. Mặc định phù hợp với hầu hết trường hợp.',
     configuredEvents: 'Sự kiện đã thêm',
@@ -4257,6 +4273,7 @@ const viVN = {
     description: 'Cấu hình cơ sở tri thức để cải thiện phản hồi LLM',
     metadata: 'Siêu dữ liệu',
     documents: 'Tài liệu',
+    resizeDirectory: 'Điều chỉnh chiều rộng danh sách tài liệu',
     kbNameRequired: 'Tên cơ sở tri thức không được để trống',
     kbDescriptionRequired: 'Mô tả cơ sở tri thức không được để trống',
     embeddingModelUUIDRequired: 'Mô hình Embedding không được để trống',
@@ -4279,16 +4296,95 @@ const viVN = {
       'Không thể thay đổi mô hình Embedding sau khi tạo cơ sở tri thức',
     updateKnowledgeBaseSuccess: 'Cập nhật cơ sở tri thức thành công',
     updateKnowledgeBaseFailed: 'Cập nhật cơ sở tri thức thất bại: ',
+    editor: {
+      insertImage: 'Chèn hình ảnh',
+      imageTotalLimit:
+        'Mỗi phiên bản hỗ trợ tối đa 32 ảnh với tổng dung lượng không quá 40 MiB.',
+      justEdited: 'Vừa chỉnh sửa',
+      discard: 'Bỏ thay đổi',
+      leaveWarning:
+        'Khi rời kho kiến thức này, bạn sẽ mất các tài liệu mới và thay đổi chưa lưu.',
+      untitled: 'Chưa đặt tên',
+      draft: 'Bản nháp',
+      emptyHint: 'Nhấn + để tạo hoặc tải tài liệu lên',
+      actions: 'Tùy chọn tài liệu',
+      title: 'Tiêu đề tài liệu',
+      updated: 'Đã chỉnh sửa {{time}}',
+      currentVersion: 'Phiên bản hiện tại',
+      source: 'Mã nguồn Markdown',
+      placeholder: 'Bắt đầu viết hoặc nhập / để xem các lệnh…',
+      format: 'Định dạng văn bản',
+      commands: 'Chèn khối',
+      paragraph: 'Đoạn văn',
+      heading1: 'Tiêu đề 1',
+      heading2: 'Tiêu đề 2',
+      orderedList: 'Danh sách đánh số',
+      quote: 'Trích dẫn',
+      codeBlock: 'Khối mã',
+      inlineCode: 'Mã nội dòng',
+      strike: 'Gạch ngang',
+      link: 'Liên kết',
+      linkUrl: 'URL liên kết',
+      removeLink: 'Xóa liên kết',
+      add: 'Thêm tài liệu',
+      create: 'Tạo tài liệu',
+      body: 'Nội dung tài liệu',
+      richText: 'Văn bản có định dạng',
+      sourceRequired: 'Hãy chỉnh sửa mã Markdown để giữ nguyên định dạng.',
+      heading: 'Tiêu đề',
+      bold: 'In đậm',
+      italic: 'In nghiêng',
+      list: 'Danh sách dấu đầu dòng',
+      history: 'Lịch sử phiên bản',
+      version: 'Phiên bản {{version}}',
+      restore: 'Khôi phục phiên bản này',
+      historyChanged: 'Tài liệu đã thay đổi. Hãy chọn lại phiên bản.',
+      conflict:
+        'Đã có phiên bản mới. Hãy sao chép các thay đổi trước khi hủy và mở phiên bản mới nhất.',
+      unavailable: 'Không có toàn văn để chỉnh sửa.',
+      pdfHint:
+        'Tác nhân sử dụng văn bản và hình ảnh đã trích xuất. Tệp PDF gốc không được gửi đến mô hình.',
+      parsedText: 'Văn bản đã trích xuất',
+      original: 'Tệp gốc',
+    },
     documentsTab: {
+      image: 'Hình ảnh',
+      imageLimit:
+        'Mỗi ảnh không quá 10 MiB và 25 megapixel, cạnh dài nhất không quá 32.768 pixel.',
+      invalidImage:
+        'Hãy chọn ảnh tĩnh PNG, JPEG, WebP hoặc GIF hợp lệ. Không hỗ trợ ảnh động.',
+      imageUnavailable: 'Không thể hiển thị ảnh',
+      loadImage: 'Tải ảnh bên ngoài',
+      openExternalImage: 'Mở ảnh bên ngoài',
+      enlargeImage: 'Phóng to {{name}}',
+      fullImage: 'Xem kích thước gốc',
+      fitImage: 'Vừa màn hình',
+      interrupted: 'Bị gián đoạn',
+      cleanupHint:
+        'Quá trình xử lý bị gián đoạn. Hãy xóa mục này trước khi tải lại tệp gốc.',
+      cleanup: 'Xóa mục bị gián đoạn',
+      contactAdmin:
+        'Quá trình xử lý bị gián đoạn. Hãy nhờ quản trị viên kiểm tra trạng thái tài liệu.',
+      confirmCleanup:
+        'Tài liệu và các mục chỉ mục liên quan sẽ bị xóa. Bạn cần tải lại tệp gốc.',
+      parseFailed:
+        'Không thể xử lý tài liệu. Hãy kiểm tra xem tệp có mở được không rồi tải lên lại.',
+      invalidPdf: 'Không tìm thấy tiêu đề PDF. Hãy chọn một tệp PDF hợp lệ.',
+      fileActions: 'Thao tác với {{name}}',
+      rename: 'Đổi tên',
       name: 'Tên',
       status: 'Trạng thái',
       noResults: 'Không có tài liệu',
-      dragAndDrop: 'Kéo và thả tệp vào đây hoặc nhấp để tải lên',
+      dragAndDrop: 'Thả tệp vào đây hoặc nhấp để chọn',
       uploading: 'Đang tải lên...',
-      supportedFormats:
-        'Hỗ trợ các định dạng PDF, Word, TXT, Markdown, HTML, ZIP và các định dạng tài liệu khác',
-      uploadSuccess: 'Tải tệp lên thành công!',
-      uploadError: 'Tải tệp lên thất bại: ',
+      supportedFormats: 'PDF, DOCX, TXT, Markdown, HTML, ZIP · Tối đa 10 MB',
+      uploadSuccess: 'Đã tải {{name}} lên',
+      uploadError: 'Không tải được tệp. Vui lòng thử lại.',
+      checkingFile: 'Đang kiểm tra định dạng tệp…',
+      singleFileOnly: 'Tải từng tệp một hoặc dùng ZIP để tải nhiều tệp.',
+      emptyFile: 'Tệp trống. Vui lòng chọn tệp có nội dung.',
+      convertDoc:
+        'Lưu tệp DOC dưới dạng DOCX trước khi tải lên hoặc cài đặt trình phân tích hỗ trợ DOC.',
       uploadingFile: 'Đang tải tệp lên...',
       fileSizeExceeded:
         'Kích thước tệp vượt quá giới hạn 10MB. Vui lòng chia thành các tệp nhỏ hơn.',
@@ -4342,9 +4438,62 @@ const viVN = {
       'Không thể thay đổi công cụ tri thức sau khi tạo',
     basicInfo: 'Thông tin cơ bản',
     basicInfoDescription: 'Đặt tên, biểu tượng và mô tả cơ sở tri thức',
+    page: {
+      settings: 'Cấu hình',
+      chooseEngine: 'Chọn công cụ tri thức',
+      retrieveDescription:
+        'Chạy một truy vấn để xem cơ sở tri thức này trả về những đoạn nào với cài đặt hiện tại.',
+      retrieveAfterSetup:
+        'Kiểm tra truy xuất sẽ khả dụng sau khi lưu cài đặt công cụ.',
+      setupRequired: 'Cần thiết lập',
+      setupRequiredHint:
+        'Hoàn tất cài đặt công cụ tri thức bên dưới và lưu để bắt đầu thêm nội dung vào cơ sở tri thức này.',
+      engineHint:
+        'Công cụ quyết định cách lưu trữ và tìm kiếm nội dung. Không thể thay đổi sau khi tạo.',
+      setupAfterCreate:
+        'Các cài đặt riêng của công cụ này được điền sau khi tạo cơ sở tri thức.',
+      indexing: 'Lập chỉ mục',
+      indexingDescription:
+        'Chọn cách lập chỉ mục tài liệu và có giữ lại tệp gốc đã tải lên hay không.',
+      capabilities: {
+        doc_ingestion: 'Tải lên tài liệu',
+        doc_parsing: 'Phân tích tích hợp',
+        parsed_markdown: 'Markdown có thể chỉnh sửa',
+        retrieve_only: 'Chỉ truy xuất',
+      },
+    },
+    librarySettings: 'Cài đặt cơ sở tri thức',
+    documentExcerpts: 'Trích đoạn tài liệu',
+    originalUnavailable: 'Tệp gốc không khả dụng.',
+    passagesUnavailable:
+      'Không có đoạn nào để xem. Bạn có thể tìm kiếm trong cơ sở tri thức này.',
+    passageNumber: 'Đoạn {{number}}',
+    previewUnavailable: 'Không thể xem trước tệp này.',
+    vectorIndex: {
+      loadFailed: 'Không tải được trạng thái chỉ mục véc-tơ.',
+      enableHint:
+        'Khi lưu, hệ thống sẽ tạo chỉ mục véc-tơ cho các tài liệu hiện có.',
+      disableHint:
+        'Khi lưu, hệ thống sẽ xóa chỉ mục véc-tơ. Tài liệu vẫn có thể tìm bằng tìm kiếm toàn văn.',
+      building: 'Đang tạo chỉ mục véc-tơ · {{done}} / {{total}} đoạn',
+      removing: 'Đang xóa chỉ mục véc-tơ…',
+      failed: 'Không thể cập nhật chỉ mục véc-tơ.',
+      legacy:
+        'Kho kiến thức cũ này sử dụng chỉ mục véc-tơ ban đầu. Bạn có thể tìm kiếm nhưng không thể sửa nội dung, đọc các đoạn liền kề hay bật tắt lập chỉ mục véc-tơ.',
+      partialSave:
+        'Đã lưu các cài đặt khác nhưng chưa bắt đầu cập nhật chỉ mục véc-tơ.',
+    },
+    retainOriginals: 'Giữ bản gốc của tệp tải lên',
+    retainOriginalsHint:
+      'Áp dụng cho các tệp tải lên sau này và cho phép xem trước tệp. Khi tắt, các bản gốc đã lưu vẫn được giữ lại.',
+    enableVectors: 'Bật tìm kiếm vectơ',
+    vectorRequirements:
+      'Cần mô hình embedding và cơ sở dữ liệu vectơ, đồng thời tốn thêm tài nguyên tính toán và dung lượng lưu trữ. Khi bật, chế độ mặc định là tìm kiếm kết hợp.',
     engineSettings: 'Cài đặt công cụ',
     engineSettingsDescription: 'Cấu hình cho công cụ tri thức đã chọn',
-    engineSettingsReadonly: 'chỉ đọc trong chế độ chỉnh sửa',
+    retrievalTuning: 'Tinh chỉnh truy xuất',
+    indexSettings: 'Lập chỉ mục tài liệu',
+    engineSettingsReadonly: 'Chỉ đọc sau khi khởi tạo',
     engineSettingsInvalid:
       'Cài đặt công cụ không hợp lệ, vui lòng kiểm tra các trường bắt buộc',
     retrievalSettingsInvalid:
@@ -4359,6 +4508,9 @@ const viVN = {
       'Sau khi xóa, tất cả tài liệu và dữ liệu trong cơ sở tri thức này sẽ bị xóa vĩnh viễn.',
     noEnginesAvailable: 'Không có công cụ cơ sở tri thức nào khả dụng',
     installEngineHint: 'Vui lòng cài đặt plugin "Công cụ tri thức" trước',
+    createKnowledgeBaseSuccess: 'Đã tạo kho kiến thức.',
+    knowledgeBaseDraftSaved:
+      'Đã lưu bản nháp. Kiểm tra cài đặt rồi lưu lại để sử dụng cơ sở tri thức.',
     createKnowledgeBaseFailed: 'Tạo cơ sở tri thức thất bại: ',
     loadKnowledgeBaseFailed: 'Tải cơ sở tri thức thất bại: ',
     deleteKnowledgeBaseFailed: 'Xóa cơ sở tri thức thất bại: ',
@@ -5812,6 +5964,17 @@ const viVN = {
     connecting: 'Đang kết nối tới dịch vụ WeChat...',
     waitingForScan: 'Đang chờ quét mã',
     retry: 'Thử lại',
+    enterVerifyCode: 'Nhập số hiển thị trên điện thoại',
+    verifyCodeHint:
+      'Sau khi quét, WeChat hiển thị một dãy số trên điện thoại. Nhập vào đây để tiếp tục.',
+    verifyCodePlaceholder: 'Số',
+    verifySubmit: 'Tiếp tục',
+    verifying: 'Đang xác minh...',
+    verifyCodeWrong: 'Số không khớp. Hãy nhập lại số hiển thị trên điện thoại.',
+    verifyCodeInvalid: 'Hãy nhập số hiển thị trên điện thoại',
+    verifyCodeBlocked: 'Nhập sai quá nhiều lần. Hãy quét lại sau.',
+    verifyCodeRequired:
+      'WeChat yêu cầu số hiển thị trên điện thoại. Hãy quét lại.',
   },
   dingtalk: {
     createApp: 'Tạo ứng dụng DingTalk chỉ với một lần nhấp',
@@ -6330,6 +6493,10 @@ const viVN = {
       startFrom: 'Bắt đầu từ',
       live: 'Gửi yêu cầu và dùng công cụ thật',
       liveHint: 'Chạy thật, có thể gửi hoặc thay đổi dữ liệu',
+      questionWaiting: 'Đang chờ bạn trả lời…',
+      questionAnswer: 'Gửi',
+      questionCancelled: 'Đã dừng',
+      questionChoose: 'Chọn',
     },
     run: {
       status: {
@@ -6838,6 +7005,9 @@ const viVN = {
       defaultKey: 'thietlap',
       valuePlaceholder: 'Giá trị',
       listPlaceholder: 'Mỗi dòng một mục',
+      shareSandbox: 'Dùng chung sandbox trong lần chạy này',
+      shareSandboxHint:
+        'Các bước Agent cục bộ và mã được cấp quyền sẽ dùng chung tệp tạm và tiến trình. Nếu tác vụ gọi cung cấp sandbox, các bước này sẽ dùng lại sandbox đó.',
       secretPlaceholder: 'Ẩn sau khi lưu',
     },
     listeners: {
@@ -6934,7 +7104,7 @@ const viVN = {
       timeoutHint: 'Không trả lời thì đi nhánh "Khác"',
       minutes: '{{count}} phút',
       hours: '{{count}} giờ',
-      note: 'Không có nút thì hỏi bằng chữ. Khởi động lại LangBot sẽ dừng chờ. Chạy thử chọn nút đầu tiên.',
+      note: 'Không có nút thì hỏi bằng chữ. Khởi động lại LangBot sẽ dừng chờ. Chạy thử hiển thị nút hoặc biểu mẫu tại đây và chờ bạn trả lời.',
     },
     ai: {
       title: 'Mô tả cho AI',

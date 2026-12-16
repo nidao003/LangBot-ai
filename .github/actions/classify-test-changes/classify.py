@@ -161,6 +161,8 @@ def classify(paths):
             if path in E2E_TOOL_PATHS:
                 # Imported by tests/e2e/test_*.py; keep full E2E and LocalAgent lanes active.
                 lanes |= {'core', 'box', 'packaging'}
+            elif path == 'tools/runners/opensandbox_ci.py':
+                lanes |= {'core', 'sdk', 'box', 'packaging'}
             elif path.endswith('.md'):
                 lanes.add('packaging')
             elif under(path, *REGRESSION_TOOL_PREFIXES):
@@ -256,11 +258,15 @@ def classify(paths):
                 'src/langbot/pkg/plugin/',
                 'src/langbot/pkg/pipeline/',
                 'src/langbot/pkg/agent/',
+                'src/langbot/pkg/workflow/',
+                'src/langbot/pkg/api/http/service/workflow.py',
+                'src/langbot/pkg/api/http/service/workflow_run.py',
                 'src/langbot/pkg/storage/',
                 'tests/unit_tests/box/',
                 'tests/unit_tests/plugin/',
                 'tests/unit_tests/pipeline/',
                 'tests/unit_tests/agent/',
+                'tests/unit_tests/workflow/',
                 'tests/integration/box/',
                 'tests/e2e/',
             ):

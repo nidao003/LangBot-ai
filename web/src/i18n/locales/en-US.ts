@@ -172,6 +172,9 @@ const enUS = {
       docker: 'Local container isolation',
       e2b: 'Cloud remote sandbox',
       nsjail: 'Lightweight kernel isolation',
+      opensandbox: 'Remote container sandbox',
+      platform: 'Hosted by LangBot, billed per second from Workspace credits',
+      e2bWorkspace: 'Use your own E2B account; no platform credits are used',
     },
     limitGroups: {
       perSandbox: 'Per-sandbox resources',
@@ -209,11 +212,6 @@ const enUS = {
       'Blank values inherit deployment defaults. Changes apply to new tasks only.',
     inherit: 'Inherit default',
     limitMax: 'Maximum: {{value}}',
-    limitUnsupported: 'Unsupported by this backend or deployment policy',
-    e2bLimitUnsupported:
-      'Controlled by the E2B template/service; this setting is unsupported',
-    nsjailCgroupUnsupported:
-      'nsjail cgroup limits are not enabled on this host; enabled automatically when the host supports cgroup v2 (or configures box.nsjail.cgroup_v1_parent)',
     invalidLimits: 'Enter values within the displayed bounds',
 
     confirm: 'Confirm and save',
@@ -221,16 +219,9 @@ const enUS = {
     current: 'Currently active: {{backend}}',
     unsaved: 'Unsaved',
     configureE2b: 'Configure E2B',
+    configureE2bWorkspace: 'Your E2B account',
+    billingTitle: 'Billing',
     e2bModes: {
-      platformCheckHint:
-        'Checks connectivity only. No sandbox is created and no credits are charged.',
-      title: 'E2B Credential Source',
-      platformTitle: 'LangBot Official Sandbox',
-      platformDesc:
-        'Managed CubeSandbox billed per second from Workspace credits.',
-      customTitle: 'Custom E2B (BYO)',
-      customDesc:
-        'Use your own E2B / CubeSandbox endpoint and key; no credits billed.',
       platformSummary:
         'Default spec: {{cpus}} vCPU / {{gib}} GiB · Rate: {{perSec}} credits/s ({{perHour}} credits/hr)',
       openSandboxPolicy:
@@ -585,9 +576,18 @@ const enUS = {
       about:
         'Where the assistant runs code, works with files and builds plugins. The Workspace has one; its files and installed packages are kept, and members see each other’s files.',
       aboutEphemeral:
-        'On Cloud the assistant sandbox is temporary: it is cleared after about 5 minutes idle, and its files and installed packages are not kept. Ask the assistant to export anything you want to keep.',
+        'On Cloud the assistant sandbox is temporary: it is cleared after about {{minutes}} minutes idle, and its files and installed packages are not kept. Ask the assistant to export anything you want to keep.',
+      aboutPersistent:
+        'On Cloud, files in /workspace are kept for {{duration}} after the last use, then cleared automatically. Each sandbox holds up to 4 GB. Packages installed outside /workspace are reset every time.',
+      workspaceDisk: 'Workspace file space: {{used}} / {{limit}} reserved',
+      durationMinutes: '{{count}} min',
+      durationHours: '{{count}} h',
       enabled: 'Enabled',
       network: 'Network access',
+      networkUnavailable:
+        'Network access is not available for this sandbox yet. It stays offline.',
+      networkIsolated:
+        'With network access on, the assistant uses its own sandbox. It can reach the public internet but not private networks, and it does not share files with Agents.',
       usage: 'Space used',
       check: 'Check again',
       reset: 'Empty the sandbox',
@@ -1178,6 +1178,9 @@ const enUS = {
     instructionHint:
       'What it should do at that time. It is given as an instruction, not as a user message.',
     instructionPlaceholder: "e.g. Greet everyone and list today's meetings.",
+    sandboxGroup: 'Shared sandbox group (optional)',
+    sandboxGroupHint:
+      'Use the same group for your schedules in this workspace to share temporary files and processes. Leave blank to use the default settings.',
     backgroundHint: 'Nothing is posted to a chat; the result is kept in Runs.',
     allowSkip: 'Let it stay silent',
     allowSkipHint: 'If there is nothing worth saying, it may skip this time.',
@@ -1263,6 +1266,8 @@ const enUS = {
     errors: {
       name: 'Give the schedule a name.',
       weekdays: 'Pick at least one day.',
+      sandboxGroup:
+        'Use 1–128 letters (A–Z, a–z), digits, or . _ : - for the sandbox group.',
       runAt: 'Pick a time in the future.',
       cron: 'Enter a cron expression.',
       interval: 'Repeat at most once a minute.',
@@ -1346,6 +1351,8 @@ const enUS = {
       delivery_failed: 'The message could not be sent.',
       task_not_active: 'The schedule was paused or archived before the retry.',
       invalid_action_spec: 'The schedule settings are incomplete.',
+      sandbox_scope_denied:
+        'This schedule no longer has access to the shared sandbox.',
       workflow_delivery_failed: 'The workflow could not reply.',
     },
     confirm: {
@@ -3141,6 +3148,11 @@ const enUS = {
     concurrencyHint:
       'Choose how many tasks this Agent can handle at once (1–64). New tasks wait in a queue when the limit is reached. Set 0 for no limit.',
     concurrencyQueued: 'Waiting in queue',
+    knowledgeEdits: 'Document access',
+    knowledgeReadOnly: 'Read only',
+    knowledgeEditable: 'Can edit',
+    knowledgeEditsHint:
+      'Newly linked bases default to Can edit. Anyone who can message this Agent may trigger changes that publish immediately without approval. For untrusted chats, choose Read only before saving.',
     bindableEventsDescription:
       'Add an event to automatically provide its tools to the Agent.',
     configuredEvents: 'Added events',
@@ -4278,6 +4290,7 @@ const enUS = {
     description: 'Configuring knowledge bases for improved LLM responses',
     metadata: 'Metadata',
     documents: 'Documents',
+    resizeDirectory: 'Resize document list',
     kbNameRequired: 'Knowledge base name cannot be empty',
     kbDescriptionRequired: 'Knowledge base description cannot be empty',
     embeddingModelUUIDRequired: 'Embedding model cannot be empty',
@@ -4300,16 +4313,97 @@ const enUS = {
       'Knowledge base created cannot be modified embedding model',
     updateKnowledgeBaseSuccess: 'Knowledge base updated successfully',
     updateKnowledgeBaseFailed: 'Knowledge base update failed: ',
+    editor: {
+      insertImage: 'Insert image',
+      imageTotalLimit:
+        'Each version can contain up to 32 images totalling at most 40 MiB.',
+      justEdited: 'Just edited',
+      discard: 'Discard changes',
+      leaveWarning:
+        'Leaving this knowledge base will discard all unsaved document changes.',
+      untitled: 'Untitled',
+      draft: 'Draft',
+      emptyHint: 'Use + to create or upload a document',
+      actions: 'Document options',
+      title: 'Document title',
+      updated: 'Edited {{time}}',
+      currentVersion: 'Current version',
+      source: 'Markdown source',
+      placeholder: 'Start writing, or type / for commands…',
+      format: 'Text formatting',
+      commands: 'Insert block',
+      paragraph: 'Paragraph',
+      heading1: 'Heading 1',
+      heading2: 'Heading 2',
+      orderedList: 'Numbered list',
+      quote: 'Blockquote',
+      codeBlock: 'Code block',
+      inlineCode: 'Inline code',
+      strike: 'Strikethrough',
+      link: 'Link',
+      linkUrl: 'Link URL',
+      removeLink: 'Remove link',
+      add: 'Add document',
+      create: 'New document',
+      body: 'Document content',
+      richText: 'Rich text',
+      sourceRequired:
+        'Edit this content in Markdown to preserve its formatting.',
+      heading: 'Heading',
+      bold: 'Bold',
+      italic: 'Italic',
+      list: 'Bulleted list',
+      history: 'Version history',
+      version: 'Version {{version}}',
+      restore: 'Restore this version',
+      historyChanged: 'The document has changed. Select a version again.',
+      conflict:
+        'A newer version was saved. Your draft is still here. Copy your changes before canceling and reopening the latest version.',
+      unavailable: 'The full document text is unavailable for editing.',
+      pdfHint:
+        'The agent uses extracted text and images. The original PDF is not sent to the model.',
+      parsedText: 'Parsed text',
+      original: 'Original file',
+    },
     documentsTab: {
+      image: 'Image',
+      imageLimit:
+        'Each image must be at most 10 MiB and 25 megapixels, with neither side over 32,768 pixels.',
+      invalidImage:
+        'Choose a valid, single-frame PNG, JPEG, WebP or GIF image.',
+      imageUnavailable: 'Image unavailable',
+      loadImage: 'Load external image',
+      openExternalImage: 'Open external image',
+      enlargeImage: 'Enlarge {{name}}',
+      fullImage: 'Show actual size',
+      fitImage: 'Fit to screen',
+      interrupted: 'Interrupted',
+      cleanupHint:
+        'Processing was interrupted. Remove this entry before uploading the original file again.',
+      cleanup: 'Remove interrupted entry',
+      contactAdmin:
+        'Processing was interrupted. Ask an administrator to check the document status.',
+      confirmCleanup:
+        'This removes the document and its index entries. You will need to upload the original file again.',
+      parseFailed:
+        'The document could not be processed. Check that it opens correctly and upload it again.',
+      invalidPdf: 'Missing PDF header. Choose a valid PDF file.',
+      fileActions: 'Actions for {{name}}',
+      rename: 'Rename',
       name: 'Name',
       status: 'Status',
       noResults: 'No documents',
-      dragAndDrop: 'Drag and drop files here or click to upload',
+      dragAndDrop: 'Drop a file here or click to choose',
       uploading: 'Uploading...',
-      supportedFormats:
-        'Supports PDF, Word, TXT, Markdown, HTML, ZIP and other document formats',
-      uploadSuccess: 'File uploaded successfully!',
-      uploadError: 'File upload failed: ',
+      supportedFormats: 'PDF, DOCX, TXT, Markdown, HTML, ZIP · Up to 10 MB',
+      uploadSuccess: 'Uploaded {{name}}',
+      uploadError: 'Upload failed. Please try again.',
+      checkingFile: 'Checking file format…',
+      singleFileOnly:
+        'Upload one file at a time or use a ZIP for multiple files.',
+      emptyFile: 'This file is empty. Choose a file with content.',
+      convertDoc:
+        'Save the DOC file as DOCX before uploading, or install a parser that supports DOC.',
       uploadingFile: 'Uploading file...',
       fileSizeExceeded:
         'File size exceeds 10MB limit. Please split into smaller files.',
@@ -4365,10 +4459,62 @@ const enUS = {
       'Knowledge engine cannot be changed after creation',
     basicInfo: 'Basic Information',
     basicInfoDescription: 'Set the knowledge base name, icon and description',
+    page: {
+      settings: 'Configuration',
+      chooseEngine: 'Choose a knowledge engine',
+      retrieveDescription:
+        'Run a query to see which passages this knowledge base returns with the current settings.',
+      retrieveAfterSetup:
+        'Retrieval testing is available after the engine settings are saved.',
+      setupRequired: 'Setup required',
+      setupRequiredHint:
+        'Finish the knowledge engine settings below and save to start adding content to this knowledge base.',
+      engineHint:
+        'The engine decides how content is stored and searched. It cannot be changed after creation.',
+      setupAfterCreate:
+        "This engine's own settings are filled in after the knowledge base is created.",
+      indexing: 'Indexing',
+      indexingDescription:
+        'Choose how documents are indexed and whether uploaded originals are kept.',
+      capabilities: {
+        doc_ingestion: 'Document upload',
+        doc_parsing: 'Built-in parsing',
+        parsed_markdown: 'Editable Markdown',
+        retrieve_only: 'Retrieval only',
+      },
+    },
+    librarySettings: 'Knowledge base settings',
+    documentExcerpts: 'Document excerpts',
+    originalUnavailable: 'The original file is unavailable.',
+    passagesUnavailable:
+      'No passages are available to browse. You can search this knowledge base.',
+    passageNumber: 'Passage {{number}}',
+    previewUnavailable: 'Preview is unavailable for this file.',
+    vectorIndex: {
+      loadFailed: 'Could not load vector index status.',
+      enableHint: 'Saving builds a vector index for the existing documents.',
+      disableHint:
+        'Saving removes the vector index. Documents remain available for full-text search.',
+      building: 'Building vector index · {{done}} / {{total}} passages',
+      removing: 'Removing vector index…',
+      failed: 'The vector index update failed.',
+      legacy:
+        'This legacy knowledge base uses its original vector index. Search is available. Editing, reading adjacent passages and switching vector indexing are unavailable.',
+      partialSave:
+        'Other settings were saved, but the vector index update did not start.',
+    },
+    retainOriginals: 'Keep original uploads',
+    retainOriginalsHint:
+      'Applies to future uploads and enables file previews. Turning this off keeps previously saved originals.',
+    enableVectors: 'Enable vector search',
+    vectorRequirements:
+      'Requires an embedding model and a vector database. Uses more compute and storage. Hybrid search is the default when enabled.',
     engineSettings: 'Engine Settings',
     engineSettingsDescription:
       'Configuration for the selected knowledge engine',
-    engineSettingsReadonly: 'read-only in edit mode',
+    retrievalTuning: 'Retrieval tuning',
+    indexSettings: 'Document indexing',
+    engineSettingsReadonly: 'Read-only after initialization',
     engineSettingsInvalid:
       'Engine settings validation failed, please check required fields',
     retrievalSettingsInvalid:
@@ -4383,6 +4529,9 @@ const enUS = {
       'Once deleted, all documents and data in this knowledge base will be permanently removed.',
     noEnginesAvailable: 'No knowledge base engines available',
     installEngineHint: 'Please install a "Knowledge Engine" plugin first',
+    createKnowledgeBaseSuccess: 'Knowledge base created.',
+    knowledgeBaseDraftSaved:
+      'Draft saved. Review the settings and save again to finish setup.',
     createKnowledgeBaseFailed: 'Failed to create knowledge base: ',
     loadKnowledgeBaseFailed: 'Failed to load knowledge base: ',
     deleteKnowledgeBaseFailed: 'Failed to delete knowledge base: ',
@@ -5834,6 +5983,18 @@ const enUS = {
     connecting: 'Connecting to WeChat service...',
     waitingForScan: 'Waiting for scan',
     retry: 'Retry',
+    enterVerifyCode: 'Enter the number shown on your phone',
+    verifyCodeHint:
+      'After the scan, WeChat shows a number on your phone. Enter it here to continue.',
+    verifyCodePlaceholder: 'Number',
+    verifySubmit: 'Continue',
+    verifying: 'Verifying...',
+    verifyCodeWrong:
+      "That number didn't match. Enter the number shown on your phone again.",
+    verifyCodeInvalid: 'Enter the number shown on your phone',
+    verifyCodeBlocked: 'Too many wrong numbers. Scan again later.',
+    verifyCodeRequired:
+      'WeChat asked for the number shown on your phone. Scan again.',
   },
   dingtalk: {
     createApp: 'One-Click Create DingTalk App',
@@ -6360,6 +6521,10 @@ const enUS = {
       startFrom: 'Start from',
       live: 'Really send requests and use tools',
       liveHint: 'Requests and tools really run, and may send or change things',
+      questionWaiting: 'Waiting for your answer…',
+      questionAnswer: 'Submit',
+      questionCancelled: 'Stopped',
+      questionChoose: 'Choose',
     },
     run: {
       status: {
@@ -6876,6 +7041,9 @@ const enUS = {
       defaultKey: 'setting',
       valuePlaceholder: 'Value',
       listPlaceholder: 'One per line',
+      shareSandbox: 'Share this run’s sandbox',
+      shareSandboxHint:
+        'Authorized Local Agent and code steps share temporary files and processes. If the caller provides a sandbox, these steps reuse it.',
       secretPlaceholder: 'Hidden after saving',
     },
     listeners: {
@@ -6972,7 +7140,7 @@ const enUS = {
       timeoutHint: 'Without an answer it takes the “Other” branch',
       minutes: '{{count}} min',
       hours: '{{count}} h',
-      note: 'Platforms without buttons get a text to answer. Restarting LangBot ends the wait. Test runs take the first button.',
+      note: 'Platforms without buttons get a text to answer. Restarting LangBot ends the wait. Test runs show the buttons or form here and wait for you.',
     },
     ai: {
       title: 'Describe it to AI',

@@ -49,6 +49,7 @@ from .workspace_storage import (
 )
 from .e2b_recovery import E2BCreateBusy, E2BCreateUnconfirmed
 from .managed_recovery import ManagedSandboxRecovery
+from .managed_files import ManagedFiles, QUOTA_MB
 from .nsjail_backend import NsjailBackend
 from .opensandbox_backend import OpenSandboxBackend
 from .errors import (
@@ -413,7 +414,14 @@ class BoxRuntime:
         # payload. Each connecting Core sends a full set of its own defaults.
         self._opensandbox_ceilings = {
             name: limits[name]
-            for name in ("max_units", "max_sessions", "opensandbox_pause_ttl_sec")
+            for name in (
+                "max_units",
+                "max_sessions",
+                "opensandbox_pause_ttl_sec",
+                "managed_workspace_ttl_sec",
+                "workspace_disk_quota_mb",
+                "node_disk_quota_mb",
+            )
             if name in limits
         }
         self._failed_start_workspaces: dict[
@@ -440,6 +448,16 @@ class BoxRuntime:
         self.instance_id = self._identity.instance_id
         self._managed_recovery = ManagedSandboxRecovery(
             self._identity.data_dir, self.instance_id, logger
+        )
+        pool = os.environ.get("LANGBOT_MANAGED_WORKSPACE_POOL")
+        self._managed_files = (
+            ManagedFiles(
+                Path(pool),
+                self._managed_recovery.root / "files.sqlite3",
+                self._managed_recovery._owners,
+            )
+            if pool
+            else None
         )
         self._usage_outbox = SandboxUsageOutbox(
             self._identity.data_dir, self.instance_id
@@ -573,7 +591,7 @@ class BoxRuntime:
             limits = dict(limits)
             for name, ceiling in self._opensandbox_ceilings.items():
                 requested = _bounded_runtime_limit(
-                    limits, name, ceiling, minimum=0, maximum=65536
+                    limits, name, ceiling, minimum=0, maximum=1048576
                 )
                 limits[name] = min(ceiling, requested)
             candidate_config["limits"] = limits
@@ -793,9 +811,15 @@ class BoxRuntime:
         return (
             self.admission_required
             and any(
-                isinstance(b, MeteredSandboxBackend)
-                and b.name == self.admission_policy.required_backend
-                for b in self.backends
+                backend.name
+                in (
+                    self.admission_policy.required_backend,
+                    *self.admission_policy.workspace_backends,
+                )
+                and hasattr(backend, "pause_managed_session")
+                and hasattr(backend, "resume_managed_session")
+                for backend in self.backends
+                if backend is not None
             )
             and self._box_config.get("managed_turn_idle_sec", 2) >= 0
         )
@@ -1171,27 +1195,65 @@ done
             )
         return directories
 
+    def _public_assistant_scope(self, context, session_id, spec=None) -> bool:
+        if session_id != namespace_session_id(context, "assistant"):
+            return False
+        if spec is None:
+            session = self._sessions.get(session_id)
+            return bool(
+                session
+                and session.info.backend_name == "opensandbox"
+                and session.info.credential_source == "platform"
+            )
+        return (
+            spec.backend == "opensandbox"
+            and spec.credential_source == "platform"
+            and spec.managed_assistant
+        )
+
     def _normalize_admitted_spec(
         self,
         spec: BoxSpec,
         action_context: ActionContext,
         grant: SandboxAdmissionGrant | None = None,
     ) -> BoxSpec:
-        if (
-            spec.backend is not None
-            and spec.backend != self.admission_policy.required_backend
-        ):
-            raise BoxAdmissionError("Backend is restricted by managed sandbox policy")
         context = ActionContext.model_validate(action_context).without_installation()
         policy = self._admission_policy
         # A Workspace-owned (BYO) E2B sandbox runs on the tenant's own E2B
         # account: it keeps the Host's profile network and resource defaults.
         byo_e2b = (
-            policy.required_backend == "e2b"
-            and spec.e2b_config is not None
+            spec.backend == "e2b"
+            and self._allows_workspace_e2b(spec.e2b_config)
             and spec.credential_source != "platform"
         )
-        if spec.network != BoxNetworkMode.OFF and not byo_e2b:
+        if not byo_e2b and (
+            spec.backend not in (None, policy.required_backend)
+            or spec.e2b_config is not None
+            or spec.backend == "e2b"
+        ):
+            raise BoxAdmissionError(
+                "policy_restricted: Backend is restricted by managed sandbox policy"
+            )
+        assistant = (
+            spec.managed_assistant
+            and policy.required_backend == spec.backend == "opensandbox"
+            and spec.credential_source == "platform"
+            and spec.session_id == "assistant"
+        )
+        public = (
+            assistant
+            and policy.assistant_public_network
+            and spec.network == BoxNetworkMode.ON
+        )
+        if (
+            not byo_e2b
+            and policy.required_backend == "opensandbox"
+            and not assistant
+            and namespace_session_id(context, spec.session_id)
+            == namespace_session_id(context, "assistant")
+        ):
+            raise BoxAdmissionError("The assistant session is reserved")
+        if spec.network != BoxNetworkMode.OFF and not (byo_e2b or public):
             raise BoxAdmissionError("Managed sandbox network access is disabled")
         if spec.mount_path != DEFAULT_BOX_MOUNT_PATH:
             raise BoxAdmissionError("Managed sandbox mount_path is runtime-owned")
@@ -1223,10 +1285,10 @@ done
             "session_id": namespace_session_id(
                 context,
                 spec.session_id
-                if grant and grant.custom_scope
+                if assistant or (grant and grant.custom_scope)
                 else policy.logical_session_id,
             ),
-            "backend": policy.required_backend,
+            "backend": "e2b" if byo_e2b else policy.required_backend,
             "image": DEFAULT_BOX_IMAGE,
             "host_path": None,
             "host_path_mode": BoxHostMountMode.READ_WRITE,
@@ -1234,11 +1296,13 @@ done
             "extra_mounts": [],
             "persistent": True,
             "timeout_sec": min(spec.timeout_sec, policy.max_timeout_sec),
-            "workspace_quota_mb": policy.workspace_quota_mb,
+            "workspace_quota_mb": QUOTA_MB
+            if self._managed_files and self._managed_opensandbox and not byo_e2b
+            else policy.workspace_quota_mb,
         }
         if not byo_e2b:
             non_byo_update = {
-                "network": BoxNetworkMode.OFF,
+                "network": spec.network if public else BoxNetworkMode.OFF,
                 "pids_limit": policy.pids_limit,
                 "read_only_rootfs": policy.read_only_rootfs,
             }
@@ -1470,7 +1534,10 @@ done
                         context, policy.logical_session_id
                     )
                     for session_id in self._workspace_session_ids_locked(context):
-                        if session_id == canonical_session_id:
+                        if (
+                            session_id == canonical_session_id
+                            or self._public_assistant_scope(context, session_id)
+                        ):
                             continue
                         cleanup_task = self._drop_session_locked(session_id)
                         if cleanup_task is not None:
@@ -1863,6 +1930,7 @@ done
                         )
                     ):
                         cleanup_task = self._drop_session_locked(spec.session_id)
+            await self._touch_managed_files(session)
             if cleanup_task is not None:
                 try:
                     await self._wait_for_session_cleanup(spec.session_id, cleanup_task)
@@ -2117,6 +2185,18 @@ done
                     self._session_leases.pop(session_id, None)
                     self._schedule_managed_pause(session)
 
+            await self._touch_managed_files(session)
+
+    async def _touch_managed_files(self, session):
+        if (
+            self._managed_files
+            and session.recovery_owner
+            and session.info.backend_name == "opensandbox"
+        ):
+            await run_blocking_with_backpressure(
+                self._managed_files.touch, session.recovery_owner
+            )
+
     async def _transfer_file(
         self,
         session_id: str,
@@ -2211,6 +2291,8 @@ done
                     self._session_leases.pop(session_id, None)
                     self._schedule_managed_pause(session)
 
+            await self._touch_managed_files(session)
+
     def start_background_reaper(self) -> None:
         if (
             self.session_ttl_sec <= 0
@@ -2270,6 +2352,10 @@ done
                 await asyncio.wait_for(self._reaper_wakeup.wait(), timeout=interval)
             except asyncio.TimeoutError:
                 pass
+            # On Python 3.10/3.11 a simultaneous wakeup can make wait_for
+            # swallow cancellation. A stopped or replaced reaper must exit.
+            if self._reaper_task is not asyncio.current_task():
+                return
             try:
                 self._managed_recovery.retry()
                 cleanup_tasks: list[asyncio.Task[None]]
@@ -2284,6 +2370,14 @@ done
                     self._track_background_task(self._checkpoint_task)
                 await self._wait_for_session_cleanups(cleanup_tasks)
                 await self.reap_artifact_cache()
+                if (
+                    self._managed_files
+                    and self._can_cleanup_orphans
+                    and self._managed_opensandbox
+                ):
+                    await run_blocking_with_backpressure(
+                        self._managed_files.reap, self.file_ttl
+                    )
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
@@ -2374,8 +2468,11 @@ done
         self, session_id: str, generation: str, turn_id: str, context: ActionContext
     ) -> _RuntimeSession | None:
         grant = self._require_admission_locked(context)
-        if not grant.custom_scope and session_id != namespace_session_id(
-            context, self.admission_policy.logical_session_id
+        if (
+            not grant.custom_scope
+            and not self._public_assistant_scope(context, session_id)
+            and session_id
+            != namespace_session_id(context, self.admission_policy.logical_session_id)
         ):
             raise BoxAdmissionError("Managed sandbox session_id is runtime-owned")
         if not session_belongs_to_placement(context, session_id):
@@ -2435,7 +2532,8 @@ done
             if session.paused_at is not None:
                 self._reaper_wakeup.set()
             self._schedule_managed_pause(session)
-            return True
+        await self._touch_managed_files(session)
+        return True
 
     def _can_pause_managed(self, session: _RuntimeSession) -> bool:
         sid = session.info.session_id
@@ -2490,9 +2588,14 @@ done
                         if opensandbox and not running:
                             raise BoxError("Cannot confirm OpenSandbox before pause")
                         await session.meter.emit(final=True)
-                await asyncio.wait_for(
-                    session.backend.pause_managed_session(session.info), timeout=35
+                pause = (
+                    session.backend.pause_managed_session(
+                        session.info, retain_sec=self.opensandbox_pause_ttl_sec
+                    )
+                    if opensandbox
+                    else session.backend.pause_managed_session(session.info)
                 )
+                await asyncio.wait_for(pause, timeout=35)
             except (Exception, asyncio.CancelledError) as exc:
                 if opensandbox:
                     await self._retire_unconfirmed_session(session)
@@ -2524,10 +2627,12 @@ done
         remaining = (
             session.paused_at + self.opensandbox_pause_ttl_sec - time.monotonic()
         )
-        ttl = session.idle_ttl_sec or self.session_ttl_sec
-        if ttl > 0:
+        # A paused allocation is not billed, so only the file retention limit
+        # applies. The Runtime-wide session_ttl_sec bounds running idle time;
+        # an explicit per-session idle_ttl_sec still wins when it is shorter.
+        if session.idle_ttl_sec:
             idle = (dt.datetime.now(_UTC) - session.info.last_used_at).total_seconds()
-            remaining = min(remaining, ttl - idle)
+            remaining = min(remaining, session.idle_ttl_sec - idle)
         return remaining
 
     async def _resume_managed_session(
@@ -2589,12 +2694,14 @@ done
         await self._wait_for_session_cleanup(session_id, cleanup)
         return True
 
-    async def delete_session(self, session_id: str) -> None:
+    async def delete_session(self, session_id: str, *, before_delete=None) -> None:
         # Serialize against a session that is still being created. Otherwise a
         # delete can return "not found" while start_session is in flight and
         # leave the just-created backend resource alive.
         operation_lock = await self._get_session_operation_lock(session_id)
         async with operation_lock:
+            if before_delete is not None:
+                await before_delete()
             cleanup_task: asyncio.Task[None] | None
             async with self._lock:
                 cleanup_task = self._closing_session_tasks.get(session_id)
@@ -2658,7 +2765,9 @@ done
                 "Checkpoint requires an exclusively owned POSIX Box data directory"
             )
         self._validate_network_spec(spec, context)
-        backend = await self._get_backend(spec.backend, spec.e2b_config)
+        backend = await self._get_backend(
+            spec.backend, spec.e2b_config, credential_source=spec.credential_source
+        )
         if backend.name not in {"docker", "nsjail"}:
             raise BoxValidationError(
                 "Checkpoint requires a Docker or nsjail durable workspace"
@@ -2786,7 +2895,9 @@ done
             raise BoxValidationError("durable_workspace is required")
         self._validate_network_spec(spec, action_context)
         context = ActionContext.model_validate(action_context).without_installation()
-        backend = await self._get_backend(spec.backend, spec.e2b_config)
+        backend = await self._get_backend(
+            spec.backend, spec.e2b_config, credential_source=spec.credential_source
+        )
         backend = backend.for_workspace(context.workspace_uuid)
         owner_key = self._durable_owner_key(backend, context, spec.durable_workspace)
         async with self._durable_owner_lock(owner_key):
@@ -3252,6 +3363,10 @@ done
                 details = await backend.get_readiness(
                     workspace_path=workspace_path, strict=strict
                 )
+                if strict and self.admission_policy.assistant_public_network:
+                    checks["assistant_public_network"] = False
+                    await backend.verify_public_egress()
+                    checks["assistant_public_network"] = True
             except Exception as exc:
                 readiness_error = str(exc)
             if strict:
@@ -3322,6 +3437,15 @@ done
             **(backend.resource_limits if backend is not None else {}),
         }
 
+    def _allows_workspace_e2b(self, config: E2BConnectionConfig | None) -> bool:
+        policy = self.admission_policy
+        return (
+            "e2b" in policy.workspace_backends
+            and config is not None
+            and policy.allows_workspace_endpoint(config.api_url)
+            and policy.allows_workspace_endpoint(config.sandbox_url)
+        )
+
     async def _probe_backend(
         self,
         name: str,
@@ -3330,19 +3454,22 @@ done
         validate: bool = False,
         workspace_uuid: str | None = None,
     ) -> dict:
-        if self.admission_required and name != self.admission_policy.required_backend:
+        if (
+            self.admission_required
+            and name != self.admission_policy.required_backend
+            and not (
+                name == "e2b"
+                and "e2b" in self.admission_policy.workspace_backends
+                and (e2b_config is None or self._allows_workspace_e2b(e2b_config))
+            )
+        ):
             return {
                 "name": name,
                 "available": False,
                 "reason": "policy_restricted",
                 "limit_capabilities": self._limit_capabilities(name),
             }
-        if (
-            name == "e2b"
-            and self.admission_required
-            and validate
-            and e2b_config is None
-        ):
+        if name == "e2b" and self.admission_required and e2b_config is None:
             return {
                 "name": name,
                 "available": False,
@@ -3555,6 +3682,13 @@ done
         self.opensandbox_pause_ttl_sec = _bounded_runtime_limit(
             limits, "opensandbox_pause_ttl_sec", 120, minimum=0, maximum=3600
         )
+        self.file_ttl = _bounded_runtime_limit(
+            limits, "managed_workspace_ttl_sec", 3600, minimum=1, maximum=86400
+        )
+        self.workspace_disk_mb = setting("workspace_disk_quota_mb", 40960, QUOTA_MB)
+        self.node_disk_mb = _bounded_runtime_limit(
+            limits, "node_disk_quota_mb", 65536, minimum=QUOTA_MB, maximum=1048576
+        )
         self.create_limit = setting("create_concurrency", 8)
         self.queue_timeout = setting("queue_wait_sec", 60)
         self.reclaim_idle_sec = setting("reclaim_idle_sec", 30)
@@ -3605,8 +3739,13 @@ done
             grant = self._require_admission_locked(context)
             if self._shutdown_in_progress:
                 raise BoxRuntimeUnavailableError("Box runtime is shutting down")
-            if not grant.custom_scope and spec.session_id != namespace_session_id(
-                context, self.admission_policy.logical_session_id
+            if (
+                not grant.custom_scope
+                and not self._public_assistant_scope(context, spec.session_id, spec)
+                and spec.session_id
+                != namespace_session_id(
+                    context, self.admission_policy.logical_session_id
+                )
             ):
                 raise BoxAdmissionError("Sandbox scope changed; retry acquisition")
             if resume is not None:
@@ -3632,6 +3771,7 @@ done
                 or (
                     local
                     and not retained
+                    and units > 0
                     and local[0] != ticket
                     and ticket not in shared.waiters.get(key, ())
                 )
@@ -3674,6 +3814,7 @@ done
                 if (
                     (
                         retained
+                        or not units
                         or not shared.rotation
                         or (
                             shared.rotation[0] == key
@@ -3767,7 +3908,24 @@ done
                 await asyncio.sleep(min(cooldown, remaining, 0.25))
                 continue
             try:
-                result = await self._managed_recovery.start(backend, spec, context)
+                if self._managed_files and backend.name == "opensandbox":
+                    from .tenancy import logical_session_id
+
+                    def prepare_files(owner):
+                        return self._managed_files.acquire(
+                            box_namespace(context),
+                            logical_session_id(context, spec.session_id),
+                            owner,
+                            self.file_ttl,
+                            self.workspace_disk_mb,
+                            self.node_disk_mb,
+                        )
+
+                    result = await self._managed_recovery.start(
+                        backend, spec, context, prepare_files=prepare_files
+                    )
+                else:
+                    result = await self._managed_recovery.start(backend, spec, context)
             except (E2BCreateBusy, E2BCreateUnconfirmed) as exc:
                 uncertain = getattr(exc, "owner", None)
                 self._provider_failures += 1
@@ -3822,6 +3980,17 @@ done
                 if mp.is_running
             ),
             "session_ttl_sec": self.session_ttl_sec,
+            "opensandbox_pause_ttl_sec": self.opensandbox_pause_ttl_sec,
+            **(
+                {
+                    "managed_workspace_ttl_sec": self.file_ttl,
+                    "workspace_quota_mb": QUOTA_MB,
+                    "workspace_disk_quota_mb": self.workspace_disk_mb,
+                    "node_disk_quota_mb": self.node_disk_mb,
+                }
+                if self._managed_files and self._managed_opensandbox
+                else {}
+            ),
             "features": [
                 "durable_workspace",
                 "durable_turn_release",
@@ -3838,6 +4007,36 @@ done
                 "max_rpc_file_bytes": self.max_rpc_file_bytes,
             },
         }
+
+    async def managed_assistant_files(self, context, *, reset=False):
+        await self.require_sandbox_admission(context)
+        if (
+            not self._managed_files
+            or not self._managed_opensandbox
+            or not self._can_cleanup_orphans
+        ):
+            raise BoxValidationError("managed_workspace_unavailable")
+        scope = box_namespace(context)
+        if reset:
+
+            async def mark_reset():
+                await run_blocking_with_backpressure(
+                    self._managed_files.mark_reset, scope
+                )
+
+            with contextlib.suppress(BoxSessionNotFoundError):
+                await self.delete_session(
+                    namespace_session_id(context, "assistant"), before_delete=mark_reset
+                )
+            await run_blocking_with_backpressure(
+                self._managed_files.reap, self.file_ttl
+            )
+        state = await run_blocking_with_backpressure(
+            self._managed_files.describe, scope, self.workspace_disk_mb
+        )
+        if reset and state["exists"]:
+            raise BoxSessionConflictError("managed_workspace_pending_cleanup")
+        return state
 
     async def _prepare_agent_workspace_turn(
         self, spec: BoxSpec, context: ActionContext, register_turn: bool
@@ -3908,7 +4107,11 @@ done
             ):
                 owner_backend = existing_session.backend
             else:
-                owner_backend = await self._get_backend(spec.backend, spec.e2b_config)
+                owner_backend = await self._get_backend(
+                    spec.backend,
+                    spec.e2b_config,
+                    credential_source=spec.credential_source,
+                )
                 owner_backend = owner_backend.for_workspace(context.workspace_uuid)
             self._storage.require_backend(owner_backend.name)
             owner_key = self._durable_owner_key(
@@ -3995,7 +4198,21 @@ done
                         elif (
                             existing is not None
                             and self.admission_required
-                            and isinstance(existing.backend, MeteredSandboxBackend)
+                            and existing.backend.name == "opensandbox"
+                            and existing.info.network != spec.network
+                        ):
+                            if spec.expected_session_generation is not None:
+                                raise BoxSessionConflictError(
+                                    "Bound sandbox network mode changed"
+                                )
+                            cleanup_task = self._drop_session_locked(spec.session_id)
+                        elif (
+                            existing is not None
+                            and self.admission_required
+                            and (
+                                existing.backend.name == "e2b"
+                                or isinstance(existing.backend, MeteredSandboxBackend)
+                            )
                             and (
                                 getattr(existing.backend, "connection_config", None)
                                 != spec.e2b_config
@@ -4166,7 +4383,11 @@ done
                     continue
 
                 if backend is None:
-                    backend = await self._get_backend(spec.backend, spec.e2b_config)
+                    backend = await self._get_backend(
+                        spec.backend,
+                        spec.e2b_config,
+                        credential_source=spec.credential_source,
+                    )
                 backend = backend.for_workspace(
                     context.workspace_uuid if context else None
                 )
@@ -4282,10 +4503,8 @@ done
                                 backend_spec,
                                 self._durable_owner(context, spec.durable_workspace),
                             )
-                        elif (
-                            self.admission_required
-                            and isinstance(backend, MeteredSandboxBackend)
-                            and hasattr(backend, "start_managed_session")
+                        elif self.admission_required and hasattr(
+                            backend, "start_managed_session"
                         ):
                             if not self._can_cleanup_orphans:
                                 raise BoxRuntimeUnavailableError(
@@ -4355,6 +4574,9 @@ done
                                     )
                                     if (
                                         not grant.custom_scope
+                                        and not self._public_assistant_scope(
+                                            context, spec.session_id, spec
+                                        )
                                         and spec.session_id
                                         != namespace_session_id(
                                             context,
@@ -4507,15 +4729,24 @@ done
             return lock
 
     async def _get_backend(
-        self, name: str | None = None, e2b_config: E2BConnectionConfig | None = None
+        self,
+        name: str | None = None,
+        e2b_config: E2BConnectionConfig | None = None,
+        *,
+        credential_source: str = "workspace",
     ) -> BaseSandboxBackend:
         if name is not None:
             if (
                 self.admission_required
                 and name != self.admission_policy.required_backend
+                and not (
+                    name == "e2b"
+                    and credential_source != "platform"
+                    and self._allows_workspace_e2b(e2b_config)
+                )
             ):
                 raise BoxAdmissionError(
-                    "Backend is restricted by managed sandbox policy"
+                    "policy_restricted: Backend is restricted by managed sandbox policy"
                 )
             if name == "e2b" and e2b_config is not None:
                 from .e2b_backend import E2BSandboxBackend

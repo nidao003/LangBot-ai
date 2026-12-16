@@ -1877,6 +1877,30 @@ class TestQueryEntryAdapterParams:
     """Tests for params handling in Query entry adapter."""
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize('available,granted', [(True, True), (True, False), (False, True)])
+    async def test_agentic_rag_skips_only_automatic_search_when_callable(self, clean_agent_state, available, granted):
+        connector = FakePluginConnector(results=[{'type': 'run.completed', 'data': {'finish_reason': 'stop'}}])
+        ap = FakeApplication(connector, clean_agent_state)
+        orchestrator = AgentRunOrchestrator(ap, FakeRegistry(make_descriptor()))
+        query = make_query()
+        query.variables['_knowledge_base_uuids'] = ['kb_001']
+        query.variables['_host_query_knowledge_available'] = available
+        query.variables['_skip_automatic_knowledge_retrieval'] = True
+        if granted:
+            query.use_funcs[0].name = 'query_knowledge'
+            query.variables['_host_tool_source_refs']['query_knowledge'] = {
+                'source': 'plugin',
+                'source_id': 'langbot-team/AgenticRAG',
+            }
+
+        _ = [message async for message in orchestrator.run_from_query(query)]
+
+        context = connector.contexts[0]
+        assert context['config']['knowledge-bases'] == ([] if available and granted else ['kb_001'])
+        assert query.variables['_knowledge_base_uuids'] == ['kb_001']
+        assert [kb['kb_id'] for kb in context['resources']['knowledge_bases']] == ['kb_001']
+
+    @pytest.mark.asyncio
     @pytest.mark.parametrize('automatic_kbs', [['kb_001'], []], ids=['documents-only', 'disabled'])
     async def test_preprocessed_auto_retrieval_keeps_explicit_resource_grants(self, clean_agent_state, automatic_kbs):
         connector = FakePluginConnector(results=[{'type': 'run.completed', 'data': {'finish_reason': 'stop'}}])
@@ -2237,6 +2261,49 @@ class TestQueryEntryAdapterHostCapabilities:
         assert user_item['attachment_refs'][0]['content'] is None
         assert 'aGVsbG8=' not in str(user_item)
         assert 'Pinned documentation' not in str(user_item)
+
+
+@pytest.mark.asyncio
+async def test_targetless_member_schedule_uses_task_session_without_changing_chat_identity(clean_agent_state):
+    from langbot.pkg.agent.schedule_executor import AgentScheduledExecutor
+    from langbot.pkg.schedule.spi import ScheduledExecutionContext
+
+    plugin = FakePluginConnector(results=[{'type': 'run.completed', 'data': {'finish_reason': 'stop'}}])
+    app = FakeApplication(plugin, clean_agent_state)
+    orchestrator = AgentRunOrchestrator(app, FakeRegistry(make_descriptor()))
+    agent = {'uuid': 'finance', 'config': {'runner': {'id': RUNNER_ID}, 'runner_config': {RUNNER_ID: {}}}}
+    executor = AgentScheduledExecutor(
+        app,
+        agent_service=types.SimpleNamespace(get_agent=AsyncMock(return_value=agent)),
+        delivery_service=types.SimpleNamespace(_execution_context=AsyncMock(return_value=TEST_CONTEXT)),
+        orchestrator=orchestrator,
+    )
+    for task_id, run_id in [('daily', 'first'), ('daily', 'second'), ('weekly', 'third')]:
+        task = ScheduledExecutionContext(
+            workspace_uuid=TEST_CONTEXT.workspace_uuid,
+            task_uuid=task_id,
+            run_uuid=run_id,
+            occurrence_key=f'schedule:{run_id}',
+            trigger_source='schedule',
+            scheduled_for=None,
+            action_type='agent',
+            action_spec={'type': 'agent', 'agent_uuid': 'finance', 'prompt_template': 'Reconcile orders'},
+            agent_creator='schedule:member:alice',
+        )
+        result = await executor.execute(task)
+        assert result.status == 'completed', result.error_message
+        conversation = plugin.contexts[-1]['conversation']
+        assert conversation['launcher_type'] is None and conversation['launcher_id'] is None
+        assert conversation['session_id'] == f'schedule_{task_id}'
+
+    # A chat with the same conversation ID is still bound to its own entry session.
+    plan = orchestrator.query_bridge.build_plan(make_query())
+    plan.event.conversation_id = 'schedule_daily'
+    async for _ in orchestrator.run(plan.event, plan.binding, adapter_context={'_execution_context': TEST_CONTEXT}):
+        pass
+    chat = plugin.contexts[-1]['conversation']
+    assert chat['session_id'] == plan.event.legacy_identity.session_id
+    assert chat['session_id'] != 'schedule_daily'
 
 
 @pytest.mark.asyncio
